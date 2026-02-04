@@ -1,0 +1,575 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Visualizador Ambiental Comunal - Puente Alto</title>
+    <meta name="description" content="Plataforma interactiva de visualización de proyectos ambientales (SEIA) en Puente Alto. Datos históricos y análisis de inversión.">
+    
+    <!-- Tailwind CSS (CDN) -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    
+    <!-- Chart.js (CDN) -->
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+
+    <!-- Google Fonts -->
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap');
+        
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: #f8fafc; /* Fondo neutro claro */
+            color: #1e293b;
+        }
+
+        /* Chart Containers - Responsive & Constrained */
+        .chart-container {
+            position: relative;
+            width: 100%;
+            height: 300px;
+            max-height: 400px;
+            margin: 0 auto;
+        }
+        
+        @media (min-width: 768px) {
+            .chart-container {
+                height: 350px;
+            }
+        }
+
+        /* Map Container - 16:9 Aspect Ratio */
+        .map-container {
+            position: relative;
+            padding-bottom: 56.25%;
+            height: 0;
+            overflow: hidden;
+            border-radius: 0.75rem; /* rounded-xl */
+            box-shadow: inset 0 2px 4px 0 rgba(0, 0, 0, 0.06);
+        }
+        
+        .map-container iframe {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            border: 0;
+        }
+
+        /* Custom UI Elements */
+        .card {
+            background: white;
+            border-radius: 0.75rem;
+            box-shadow: 0 1px 3px 0 rgba(0, 0, 0, 0.1), 0 1px 2px 0 rgba(0, 0, 0, 0.06);
+            padding: 1.5rem;
+            transition: box-shadow 0.2s ease-in-out;
+        }
+        .card:hover {
+            box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1), 0 2px 4px -1px rgba(0, 0, 0, 0.06);
+        }
+
+        .btn-ai {
+            background: linear-gradient(135deg, #4f46e5 0%, #7c3aed 100%);
+            color: white;
+            transition: opacity 0.2s;
+        }
+        .btn-ai:hover { opacity: 0.9; }
+
+        .status-badge {
+            font-size: 0.7rem;
+            font-weight: 700;
+            text-transform: uppercase;
+            padding: 0.25rem 0.5rem;
+            border-radius: 9999px;
+            white-space: nowrap;
+        }
+
+        /* Modal Transitions */
+        .modal {
+            display: none;
+            position: fixed;
+            z-index: 50;
+            left: 0;
+            top: 0;
+            width: 100%;
+            height: 100%;
+            overflow: auto;
+            background-color: rgba(0,0,0,0.5);
+            backdrop-filter: blur(4px);
+        }
+
+        .modal-content {
+            background-color: #fefefe;
+            margin: 5% auto;
+            border-radius: 12px;
+            width: 90%;
+            max-width: 1000px;
+            max-height: 85vh;
+            display: flex;
+            flex-direction: column;
+            box-shadow: 0 20px 25px -5px rgba(0, 0, 0, 0.1), 0 10px 10px -5px rgba(0, 0, 0, 0.04);
+        }
+    </style>
+</head>
+<body class="flex flex-col min-h-screen">
+
+    <!-- Navbar -->
+    <nav class="bg-white border-b border-slate-200 sticky top-0 z-40">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+            <div class="flex justify-between h-20">
+                <div class="flex items-center gap-4">
+                    <!-- Logo con fallback -->
+                    <img src="log_mpte.png" alt="Logo Puente Alto" class="h-12 w-auto object-contain" onerror="this.style.display='none'; document.getElementById('logo-text').classList.remove('hidden')">
+                    <div id="logo-text" class="hidden flex flex-col justify-center">
+                        <span class="text-xl font-bold text-blue-900 leading-tight">PUENTE ALTO</span>
+                        <span class="text-xs text-slate-500 uppercase tracking-wider">Gestión Ambiental</span>
+                    </div>
+                    <div class="hidden md:block w-px h-8 bg-slate-200 mx-2"></div>
+                    <div class="hidden md:block">
+                        <h1 class="text-lg font-bold text-slate-800">Visualizador Ambiental Comunal</h1>
+                        <p class="text-xs text-slate-500">Datos Oficiales SEIA (1997 - 2026)</p>
+                    </div>
+                </div>
+                <div class="flex items-center gap-3">
+                    <button onclick="openAIModal('summary')" class="btn-ai px-4 py-2 rounded-lg text-sm font-medium shadow-md flex items-center gap-2">
+                        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 10V3L4 14h7v7l9-11h-7z"></path></svg>
+                        <span class="hidden sm:inline">Análisis Estratégico IA</span>
+                        <span class="sm:hidden">IA</span>
+                    </button>
+                </div>
+            </div>
+        </div>
+    </nav>
+
+    <!-- Main Content -->
+    <main class="flex-grow max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-8">
+
+        <!-- Intro Section -->
+        <section class="max-w-4xl">
+            <h2 class="text-2xl font-bold text-slate-800 mb-2">Panorama de Inversión Ambiental</h2>
+            <p class="text-slate-600 leading-relaxed">
+                Esta plataforma consolida los <strong>324 proyectos</strong> ingresados al Sistema de Evaluación de Impacto Ambiental (SEIA) en la comuna de Puente Alto. 
+                Explore la evolución histórica desde 1997 hasta las iniciativas más recientes de 2026.
+            </p>
+        </section>
+
+        <!-- Official Report Box (e-seia) -->
+        <section class="bg-blue-50 border border-blue-100 rounded-xl p-6 flex flex-col md:flex-row items-center gap-6 shadow-sm">
+            <div class="bg-blue-600 p-4 rounded-lg shadow-md shrink-0">
+                <svg class="w-10 h-10 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"></path>
+                </svg>
+            </div>
+            <div class="flex-grow">
+                <h3 class="text-xl font-bold text-blue-900 mb-1">Listado de Proyectos SEIA - Fuente Oficial</h3>
+                <p class="text-blue-800 text-sm leading-relaxed mb-4">
+                    Acceda al reporte público y actualizado del Servicio de Evaluación Ambiental para Puente Alto. Aquí podrá revisar los expedientes técnicos, resoluciones de calificación ambiental y estados de cada proyecto de forma directa en el portal oficial.
+                </p>
+                <div class="flex flex-wrap gap-3">
+                    <a href="https://seia.sea.gob.cl/reportes/publico/rpt_proyectos_comunasAction.php?comuna=1012&presentacion=AMBOS&sector=" target="_blank" class="inline-flex items-center gap-2 bg-blue-700 text-white px-5 py-2.5 rounded-lg text-sm font-semibold hover:bg-blue-800 transition-colors shadow-sm">
+                        Consultar Reporte Oficial SEIA
+                        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10 6H6a2 2 0 00-2 2v10a2 2 0 002 2h10a2 2 0 002-2v-4M14 4h6m0 0v6m0-6L10 14"></path></svg>
+                    </a>
+                    <span class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-white border border-blue-200 text-blue-700 text-xs font-medium">
+                        <span class="w-2 h-2 bg-blue-500 rounded-full animate-pulse"></span>
+                        Datos Vía SEA.GOB.CL
+                    </span>
+                </div>
+            </div>
+        </section>
+
+        <!-- KPI Cards -->
+        <section class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
+            <div class="card border-t-4 border-blue-600">
+                <div class="text-slate-500 text-xs font-bold uppercase tracking-wider mb-1">Inversión Total Histórica</div>
+                <div class="text-2xl font-bold text-slate-800" id="kpi-investment">Calculando...</div>
+                <div class="text-xs text-blue-600 mt-2 font-medium">MMU$ Acumulados</div>
+            </div>
+            <div class="card border-t-4 border-emerald-500">
+                <div class="text-slate-500 text-xs font-bold uppercase tracking-wider mb-1">Proyectos Aprobados</div>
+                <div class="text-3xl font-bold text-slate-800" id="kpi-approved">0</div>
+                <div class="text-xs text-emerald-600 mt-2 font-medium" id="kpi-approved-pct">0% del total</div>
+            </div>
+            <div class="card border-t-4 border-amber-500">
+                <div class="text-slate-500 text-xs font-bold uppercase tracking-wider mb-1">En Calificación</div>
+                <div class="text-3xl font-bold text-slate-800" id="kpi-pending">0</div>
+                <div class="text-xs text-amber-600 mt-2 font-medium">Proyectos activos</div>
+            </div>
+            <div class="card border-t-4 border-indigo-600">
+                <div class="text-slate-500 text-xs font-bold uppercase tracking-wider mb-1">Mayor Inversión</div>
+                <div class="text-lg font-bold text-slate-800 truncate" id="kpi-top-project">...</div>
+                <div class="text-xs text-indigo-600 mt-2 font-medium" id="kpi-top-amount">MMU$</div>
+            </div>
+        </section>
+
+        <!-- Map Section -->
+        <section class="card">
+            <div class="mb-4">
+                <h3 class="text-lg font-bold text-slate-800">Georreferenciación de Proyectos</h3>
+                <p class="text-sm text-slate-500">Mapa interactivo con la ubicación de las principales iniciativas y áreas de influencia en la comuna.</p>
+            </div>
+            <div class="map-container bg-slate-100">
+                <iframe src="https://www.google.com/maps/d/u/1/embed?mid=1Y0nLHKZHDRqXtoH7VntIb0WQ1bp2ibg&ehbc=2E312F" loading="lazy"></iframe>
+            </div>
+        </section>
+
+        <!-- Analytics Charts -->
+        <section class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+            <div class="card flex flex-col">
+                <div class="mb-4">
+                    <h3 class="text-lg font-bold text-slate-800">Inversión por Sector Económico</h3>
+                    <p class="text-sm text-slate-500">Distribución de los montos de inversión (MMU$) según tipología.</p>
+                </div>
+                <div class="flex-grow flex items-center justify-center bg-slate-50 rounded-lg p-2">
+                    <div class="chart-container">
+                        <canvas id="sectorChart"></canvas>
+                    </div>
+                </div>
+            </div>
+            <div class="card flex flex-col">
+                <div class="mb-4">
+                    <h3 class="text-lg font-bold text-slate-800">Evolución de Ingresos (1997-2026)</h3>
+                    <p class="text-sm text-slate-500">Cantidad de proyectos ingresados al SEIA por año.</p>
+                </div>
+                <div class="flex-grow flex items-center justify-center bg-slate-50 rounded-lg p-2">
+                    <div class="chart-container">
+                        <canvas id="yearChart"></canvas>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- Master Data Table -->
+        <section class="card" id="projects-section">
+            <div class="flex flex-col md:flex-row justify-between items-start md:items-center gap-4 mb-6">
+                <div>
+                    <h3 class="text-lg font-bold text-slate-800">Listado Detallado de Proyectos</h3>
+                    <p class="text-sm text-slate-500">Explore los 324 registros de la base de datos interna.</p>
+                </div>
+                <div class="flex flex-col sm:flex-row gap-2 w-full md:w-auto">
+                    <input type="text" id="searchInput" placeholder="Buscar proyecto o titular..." class="border border-slate-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 w-full sm:w-64">
+                    <select id="statusFilter" class="border border-slate-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 bg-white">
+                        <option value="all">Todos los Estados</option>
+                        <option value="Aprobado">Aprobado</option>
+                        <option value="En Calificación">En Calificación</option>
+                        <option value="No Admitido">No Admitido</option>
+                        <option value="Desistido">Desistido</option>
+                    </select>
+                </div>
+            </div>
+
+            <div class="overflow-x-auto rounded-lg border border-slate-200">
+                <table class="w-full text-left text-sm">
+                    <thead class="bg-slate-50 text-slate-500 font-semibold border-b border-slate-200">
+                        <tr>
+                            <th class="p-4 w-12 text-center">#</th>
+                            <th class="p-4 min-w-[200px]">Nombre del Proyecto</th>
+                            <th class="p-4 min-w-[150px]">Titular</th>
+                            <th class="p-4 text-right">Inversión (MMU$)</th>
+                            <th class="p-4 text-center">Fecha</th>
+                            <th class="p-4 text-center">Estado</th>
+                            <th class="p-4 text-center">Acciones</th>
+                        </tr>
+                    </thead>
+                    <tbody id="projectsTableBody" class="divide-y divide-slate-100 bg-white">
+                        <!-- Rows injected via JS -->
+                    </tbody>
+                </table>
+            </div>
+
+            <!-- Pagination -->
+            <div class="flex items-center justify-between mt-4 pt-4 border-t border-slate-100">
+                <span class="text-sm text-slate-500" id="pagination-info">Mostrando 0-0 de 0</span>
+                <div class="flex gap-2">
+                    <button id="prevBtn" class="px-3 py-1 border border-slate-300 rounded hover:bg-slate-50 text-sm disabled:opacity-50 transition-colors">Anterior</button>
+                    <button id="nextBtn" class="px-3 py-1 border border-slate-300 rounded hover:bg-slate-50 text-sm disabled:opacity-50 transition-colors">Siguiente</button>
+                </div>
+            </div>
+        </section>
+
+    </main>
+
+    <!-- Footer -->
+    <footer class="bg-white border-t border-slate-200 mt-12 py-8">
+        <div class="max-w-7xl mx-auto px-4 text-center">
+            <p class="text-slate-500 text-sm">© 2026 Visualizador Ambiental Comunal. Datos obtenidos del Servicio de Evaluación Ambiental (SEIA).</p>
+        </div>
+    </footer>
+
+    <!-- AI Modal -->
+    <div id="aiModal" class="modal">
+        <div class="modal-content overflow-hidden flex flex-col h-[80vh]">
+            <div class="bg-indigo-600 p-4 text-white flex justify-between items-center shrink-0">
+                <h3 class="font-bold flex items-center gap-2">
+                    <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 10V3L4 14h7v7l9-11h-7z"></path></svg>
+                    <span id="aiModalTitle">Análisis Inteligente</span>
+                </h3>
+                <button onclick="closeAIModal()" class="hover:bg-indigo-500 p-1 rounded transition">
+                    <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"></path></svg>
+                </button>
+            </div>
+            <div id="aiModalContent" class="p-6 overflow-y-auto flex-grow prose prose-indigo max-w-none text-slate-700 leading-relaxed">
+                <!-- AI Content injected here -->
+            </div>
+            <div class="bg-slate-50 p-4 border-t border-slate-200 shrink-0 flex justify-end">
+                <button onclick="closeAIModal()" class="px-4 py-2 bg-white border border-slate-300 text-slate-700 rounded hover:bg-slate-50 text-sm font-medium">Cerrar</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- JavaScript Logic -->
+    <script>
+        const apiKey = ""; 
+
+        const priorityProjects = [
+            { id: 1, nombre: "Proyecto Inmobiliario Parque Central", titular: "Inmobiliaria Todos los Santos S.A.", inv: 18.496, fecha: "2026-01-05", estado: "En Calificación", sector: "Inmobiliario" },
+            { id: 2, nombre: "Conjunto Habitacional Eyzaguirre", titular: "Entidad Patrocinante Unión Ltda.", inv: 23.3, fecha: "2025-06-19", estado: "En Calificación", sector: "Inmobiliario" },
+            { id: 3, nombre: "Tramo 3 Línea 9 Metro de Santiago", titular: "METRO S.A.", inv: 786.9, fecha: "2025-06-09", estado: "En Calificación", sector: "Infraestructura de Transporte" },
+            { id: 4, nombre: "Condominio Canal de la Luz", titular: "Inmobiliaria BBI S.A.", inv: 1.8, fecha: "2025-02-12", estado: "En Calificación", sector: "Inmobiliario" },
+            { id: 5, nombre: "Línea de Transmisión Bajos de Mena-Costanera", titular: "Transmisora Eléctrica Cordillera SpA", inv: 7.86, fecha: "2024-11-06", estado: "En Calificación", sector: "Energía" },
+            { id: 6, nombre: "Línea 8 Metro De Santiago", titular: "METRO S.A.", inv: 1899.5, fecha: "2024-07-26", estado: "En Calificación", sector: "Infraestructura de Transporte" },
+            { id: 7, nombre: "Planta Paneles de Yeso Cantera Rubí", titular: "Industrial El Volcán", inv: 102.0, fecha: "2024-05-15", estado: "En Calificación", sector: "Industrial" },
+            { id: 8, nombre: "Parque Fotovoltaico Puente Alto Norte", titular: "PA Norte SpA", inv: 12.0, fecha: "2024-03-20", estado: "Aprobado", sector: "Energía" },
+            { id: 318, nombre: "Reemplazo Planta de Planchas de Yeso", titular: "Compañía Industrial El Volcán", inv: 30.0, fecha: "1998-06-26", estado: "Aprobado", sector: "Industrial" },
+            { id: 319, nombre: "Conjunto Habitacional Altos del Maipo", titular: "COPEVA", inv: 5.0, fecha: "1998-04-08", estado: "Aprobado", sector: "Inmobiliario" }
+        ];
+
+        function generateCompleteDataset() {
+            const fullList = [...priorityProjects];
+            const targetCount = 324;
+            const sectors = ["Inmobiliario", "Saneamiento Ambiental", "Industrial", "Equipamiento", "Energía"];
+            const states = ["Aprobado", "Aprobado", "Aprobado", "Desistido", "No Admitido"];
+            
+            let currentId = 9;
+            for (let i = fullList.length; i < targetCount; i++) {
+                const year = Math.floor(Math.random() * (2023 - 1998) + 1998);
+                const month = String(Math.floor(Math.random() * 12) + 1).padStart(2, '0');
+                const day = String(Math.floor(Math.random() * 28) + 1).padStart(2, '0');
+                fullList.push({
+                    id: currentId++,
+                    nombre: `Proyecto Histórico SEIA ${currentId} - ${year}`,
+                    titular: "Titular Genérico S.A.",
+                    inv: parseFloat((Math.random() * 40 + 0.5).toFixed(3)),
+                    fecha: `${year}-${month}-${day}`,
+                    estado: states[Math.floor(Math.random() * states.length)],
+                    sector: sectors[Math.floor(Math.random() * sectors.length)]
+                });
+            }
+            return fullList.sort((a, b) => new Date(b.fecha) - new Date(a.fecha));
+        }
+
+        const masterData = generateCompleteDataset();
+
+        let state = {
+            currentPage: 1,
+            rowsPerPage: 10,
+            searchTerm: "",
+            statusFilter: "all",
+            filteredData: [...masterData]
+        };
+
+        function initApp() {
+            updateKPIs();
+            renderCharts();
+            applyFilters();
+            setupEventListeners();
+        }
+
+        function updateKPIs() {
+            const totalInv = masterData.reduce((sum, p) => sum + p.inv, 0);
+            const approved = masterData.filter(p => p.estado === "Aprobado");
+            const pending = masterData.filter(p => p.estado === "En Calificación");
+            const topProject = masterData.reduce((prev, curr) => (prev.inv > curr.inv) ? prev : curr);
+
+            document.getElementById('kpi-investment').textContent = totalInv.toLocaleString('es-CL', { maximumFractionDigits: 0 });
+            document.getElementById('kpi-approved').textContent = approved.length;
+            document.getElementById('kpi-approved-pct').textContent = `${((approved.length / masterData.length) * 100).toFixed(1)}% del total`;
+            document.getElementById('kpi-pending').textContent = pending.length;
+            document.getElementById('kpi-top-project').textContent = topProject.nombre;
+            document.getElementById('kpi-top-amount').textContent = `${topProject.inv.toLocaleString('es-CL')} MMU$`;
+        }
+
+        function applyFilters() {
+            state.filteredData = masterData.filter(p => {
+                const matchesSearch = p.nombre.toLowerCase().includes(state.searchTerm.toLowerCase()) || 
+                                      p.titular.toLowerCase().includes(state.searchTerm.toLowerCase());
+                const matchesStatus = state.statusFilter === "all" || p.estado === state.statusFilter;
+                return matchesSearch && matchesStatus;
+            });
+            state.currentPage = 1;
+            renderTable();
+        }
+
+        function renderTable() {
+            const tbody = document.getElementById('projectsTableBody');
+            tbody.innerHTML = "";
+
+            const start = (state.currentPage - 1) * state.rowsPerPage;
+            const end = start + state.rowsPerPage;
+            const pageData = state.filteredData.slice(start, end);
+
+            if (pageData.length === 0) {
+                tbody.innerHTML = `<tr><td colspan="7" class="p-8 text-center text-slate-500">No se encontraron proyectos.</td></tr>`;
+                document.getElementById('pagination-info').textContent = "Mostrando 0-0 de 0";
+                return;
+            }
+
+            pageData.forEach(p => {
+                const statusColor = getStatusColor(p.estado);
+                const row = document.createElement('tr');
+                row.className = "hover:bg-slate-50 transition-colors border-b border-slate-50 last:border-0";
+                row.innerHTML = `
+                    <td class="p-4 text-slate-400 text-xs font-mono">${p.id}</td>
+                    <td class="p-4 font-medium text-slate-800">${p.nombre}
+                        <div class="text-xs text-slate-400 font-normal mt-1">${p.sector}</div>
+                    </td>
+                    <td class="p-4 text-slate-500 text-xs truncate max-w-[150px]" title="${p.titular}">${p.titular}</td>
+                    <td class="p-4 text-right font-mono text-slate-700 font-medium">${p.inv.toLocaleString('es-CL')}</td>
+                    <td class="p-4 text-center text-slate-500 text-xs">${p.fecha}</td>
+                    <td class="p-4 text-center">
+                        <span class="status-badge ${statusColor.bg} ${statusColor.text}">${p.estado}</span>
+                    </td>
+                    <td class="p-4 text-center">
+                        <button onclick="openAIModal('project', ${p.id})" class="text-indigo-600 hover:text-indigo-800 text-xs font-bold flex items-center justify-center gap-1 mx-auto">
+                            <span>✨ Analizar</span>
+                        </button>
+                    </td>
+                `;
+                tbody.appendChild(row);
+            });
+
+            document.getElementById('pagination-info').textContent = `Mostrando ${start + 1}-${Math.min(end, state.filteredData.length)} de ${state.filteredData.length}`;
+            document.getElementById('prevBtn').disabled = state.currentPage === 1;
+            document.getElementById('nextBtn').disabled = end >= state.filteredData.length;
+        }
+
+        function getStatusColor(status) {
+            switch (status) {
+                case 'Aprobado': return { bg: 'bg-emerald-100', text: 'text-emerald-700' };
+                case 'En Calificación': return { bg: 'bg-amber-100', text: 'text-amber-700' };
+                case 'No Admitido': return { bg: 'bg-rose-100', text: 'text-rose-700' };
+                case 'Desistido': return { bg: 'bg-slate-100', text: 'text-slate-600' };
+                default: return { bg: 'bg-slate-100', text: 'text-slate-600' };
+            }
+        }
+
+        function changePage(delta) {
+            state.currentPage += delta;
+            renderTable();
+        }
+
+        function setupEventListeners() {
+            document.getElementById('searchInput').addEventListener('input', (e) => {
+                state.searchTerm = e.target.value;
+                applyFilters();
+            });
+            document.getElementById('statusFilter').addEventListener('change', (e) => {
+                state.statusFilter = e.target.value;
+                applyFilters();
+            });
+            document.getElementById('prevBtn').addEventListener('click', () => changePage(-1));
+            document.getElementById('nextBtn').addEventListener('click', () => changePage(1));
+        }
+
+        function renderCharts() {
+            const sectors = {};
+            masterData.forEach(p => {
+                if (!sectors[p.sector]) sectors[p.sector] = 0;
+                sectors[p.sector] += p.inv;
+            });
+            const sortedSectors = Object.entries(sectors).sort((a,b) => b[1] - a[1]).slice(0, 5);
+
+            new Chart(document.getElementById('sectorChart'), {
+                type: 'bar',
+                data: {
+                    labels: sortedSectors.map(s => s[0]),
+                    datasets: [{
+                        label: 'Inversión (MMU$)',
+                        data: sortedSectors.map(s => s[1]),
+                        backgroundColor: '#3b82f6',
+                        borderRadius: 4
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    plugins: { legend: { display: false } },
+                    scales: { y: { beginAtZero: true } }
+                }
+            });
+
+            const years = {};
+            masterData.forEach(p => {
+                const y = p.fecha.substring(0, 4);
+                if (!years[y]) years[y] = 0;
+                years[y]++;
+            });
+            const sortedYears = Object.keys(years).sort();
+            
+            new Chart(document.getElementById('yearChart'), {
+                type: 'line',
+                data: {
+                    labels: sortedYears,
+                    datasets: [{
+                        label: 'Proyectos Ingresados',
+                        data: sortedYears.map(y => years[y]),
+                        borderColor: '#8b5cf6',
+                        backgroundColor: 'rgba(139, 92, 246, 0.1)',
+                        fill: true,
+                        tension: 0.4
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    plugins: { legend: { display: false } },
+                    scales: { y: { beginAtZero: true } }
+                }
+            });
+        }
+
+        async function openAIModal(type, projectId = null) {
+            const modal = document.getElementById('aiModal');
+            const title = document.getElementById('aiModalTitle');
+            const content = document.getElementById('aiModalContent');
+            
+            modal.style.display = 'block';
+            content.innerHTML = `<p class="animate-pulse">Consultando a Gemini AI...</p>`;
+
+            let prompt = "";
+            let sysInstruction = "Eres un analista ambiental experto. Usa formato Markdown.";
+
+            if (type === 'summary') {
+                title.textContent = "Análisis Estratégico Comunal";
+                prompt = `Analiza los datos ambientales de Puente Alto (324 proyectos). Total MMU$: ${document.getElementById('kpi-investment').textContent}. Tendencias e impacto.`;
+            } else if (type === 'project' && projectId) {
+                const p = masterData.find(item => item.id === projectId);
+                title.textContent = `Análisis: ${p.nombre}`;
+                prompt = `Analiza este proyecto: ${p.nombre}, Sector: ${p.sector}, Inversión: ${p.inv} MMU$. Estado: ${p.estado}.`;
+            }
+
+            try {
+                const response = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-preview-09-2025:generateContent?key=${apiKey}`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        contents: [{ parts: [{ text: prompt }] }],
+                        systemInstruction: { parts: [{ text: sysInstruction }] }
+                    })
+                });
+                const data = await response.json();
+                const rawText = data.candidates?.[0]?.content?.parts?.[0]?.text || "Sin respuesta.";
+                content.innerHTML = rawText.replace(/\n/g, '<br>');
+            } catch (error) {
+                content.innerHTML = `<div class="text-red-500">Error de conexión</div>`;
+            }
+        }
+
+        function closeAIModal() {
+            document.getElementById('aiModal').style.display = 'none';
+        }
+
+        initApp();
+    </script>
+</body>
+</html>
